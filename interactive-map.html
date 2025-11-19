@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Інтерактивна карта світу</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f5f5f5;
+            overflow: hidden;
+        }
+
+        .map-wrapper {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: white;
+        }
+
+        .map-container {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            transition: transform 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+            transform-origin: center center;
+        }
+
+        .map-image {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+
+        /* Точки локацій */
+        .location-point {
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            background: #FF6B6B;
+            border: 3px solid white;
+            border-radius: 50%;
+            cursor: pointer;
+            transform: translate(-50%, -50%);
+            transition: all 0.3s ease;
+            box-shadow: 0 2px 8px rgba(255, 107, 107, 0.5);
+            z-index: 100;
+        }
+
+        .location-point:hover {
+            width: 22px;
+            height: 22px;
+            background: #FF4757;
+            box-shadow: 0 4px 16px rgba(255, 71, 87, 0.7);
+            z-index: 200;
+        }
+
+        .location-point::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background: #FF6B6B;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: translate(-50%, -50%) scale(1);
+                opacity: 1;
+            }
+            100% {
+                transform: translate(-50%, -50%) scale(3);
+                opacity: 0;
+            }
+        }
+
+        /* Регіональні маркери (континенти) */
+        .region-marker {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            cursor: pointer;
+            z-index: 50;
+            transition: all 0.3s ease;
+        }
+
+        .region-marker:hover {
+            transform: translate(-50%, -50%) scale(1.15);
+            z-index: 60;
+        }
+
+        .region-icon {
+            width: 60px;
+            height: 60px;
+            background: rgba(33, 150, 243, 0.9);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 28px;
+            box-shadow: 0 4px 12px rgba(33, 150, 243, 0.4);
+            border: 3px solid white;
+            transition: all 0.3s ease;
+        }
+
+        .region-marker:hover .region-icon {
+            background: rgba(33, 150, 243, 1);
+            box-shadow: 0 6px 20px rgba(33, 150, 243, 0.6);
+        }
+
+        .region-label {
+            position: absolute;
+            top: 70px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.95);
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-weight: 600;
+            color: #333;
+            white-space: nowrap;
+            font-size: 14px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+
+        .region-marker:hover .region-label {
+            opacity: 1;
+        }
+
+        /* Tooltip */
+        .tooltip {
+            position: fixed;
+            background: #333;
+            color: white;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            white-space: nowrap;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            z-index: 1000;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .tooltip.show {
+            opacity: 1;
+        }
+
+        .tooltip strong {
+            display: block;
+            margin-bottom: 4px;
+            font-size: 15px;
+        }
+
+        /* Кнопка "Назад" */
+        .back-button {
+            position: fixed;
+            top: 30px;
+            left: 30px;
+            padding: 12px 24px;
+            background: white;
+            border: 2px solid #2196F3;
+            border-radius: 8px;
+            color: #2196F3;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.3s ease;
+            z-index: 1000;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        .back-button.show {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        .back-button:hover {
+            background: #2196F3;
+            color: white;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(33, 150, 243, 0.4);
+        }
+
+        /* Заголовок */
+        .title {
+            position: fixed;
+            top: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 32px;
+            font-weight: bold;
+            color: #2C5F77;
+            text-align: center;
+            z-index: 900;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            opacity: 1;
+            transition: opacity 0.3s ease;
+        }
+
+        .title.hide {
+            opacity: 0;
+        }
+
+        /* Індикатор масштабування */
+        .zoom-hint {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(33, 150, 243, 0.9);
+            color: white;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-size: 14px;
+            z-index: 900;
+            opacity: 1;
+            transition: opacity 0.3s ease;
+        }
+
+        .zoom-hint.hide {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .region-icon {
+                width: 50px;
+                height: 50px;
+                font-size: 24px;
+            }
+
+            .region-label {
+                font-size: 12px;
+                padding: 6px 12px;
+            }
+
+            .location-point {
+                width: 14px;
+                height: 14px;
+            }
+
+            .title {
+                font-size: 24px;
+                top: 20px;
+            }
+
+            .back-button {
+                top: 20px;
+                left: 20px;
+                padding: 10px 20px;
+                font-size: 14px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="title">НАША ГЛОБАЛЬНА ПРИСУТНІСТЬ</div>
+    <div class="zoom-hint">Натисніть на регіон для збільшення</div>
+    <button class="back-button">← Повернутися до карти світу</button>
+
+    <div class="map-wrapper">
+        <div class="map-container" id="mapContainer">
+            <img src="img.png" alt="World Map" class="map-image" id="mapImage">
+
+            <!-- Регіональні маркери (континенти) -->
+            <div class="region-marker" style="top: 35%; left: 18%;" data-region="north-america" data-scale="2.5" data-x="18%" data-y="35%">
+                <div class="region-icon">🌎</div>
+                <div class="region-label">Північна Америка</div>
+            </div>
+
+            <div class="region-marker" style="top: 65%; left: 22%;" data-region="south-america" data-scale="2.8" data-x="22%" data-y="65%">
+                <div class="region-icon">🌎</div>
+                <div class="region-label">Південна Америка</div>
+            </div>
+
+            <div class="region-marker" style="top: 32%; left: 48%;" data-region="europe" data-scale="3.5" data-x="48%" data-y="32%">
+                <div class="region-icon">🌍</div>
+                <div class="region-label">Європа</div>
+            </div>
+
+            <div class="region-marker" style="top: 55%; left: 48%;" data-region="africa" data-scale="2.8" data-x="48%" data-y="55%">
+                <div class="region-icon">🌍</div>
+                <div class="region-label">Африка</div>
+            </div>
+
+            <div class="region-marker" style="top: 40%; left: 68%;" data-region="asia" data-scale="2.5" data-x="68%" data-y="40%">
+                <div class="region-icon">🌏</div>
+                <div class="region-label">Азія</div>
+            </div>
+
+            <div class="region-marker" style="top: 75%; left: 82%;" data-region="oceania" data-scale="3.5" data-x="82%" data-y="75%">
+                <div class="region-icon">🌏</div>
+                <div class="region-label">Океанія</div>
+            </div>
+
+            <!-- Точки локацій (20 столиць) -->
+            <!-- Північна Америка -->
+            <div class="location-point" style="top: 29%; left: 12%;"
+                 data-name="Вашингтон"
+                 data-address="1600 Pennsylvania Ave, Washington D.C., USA"
+                 data-region="north-america"></div>
+            <div class="location-point" style="top: 25%; left: 15%;"
+                 data-name="Оттава"
+                 data-address="Parliament Hill, Ottawa, Canada"
+                 data-region="north-america"></div>
+            <div class="location-point" style="top: 42%; left: 15%;"
+                 data-name="Мехіко"
+                 data-address="Plaza de la Constitución, Ciudad de México, México"
+                 data-region="north-america"></div>
+
+            <!-- Південна Америка -->
+            <div class="location-point" style="top: 62%; left: 26%;"
+                 data-name="Бразиліа"
+                 data-address="Praça dos Três Poderes, Brasília, Brasil"
+                 data-region="south-america"></div>
+            <div class="location-point" style="top: 69%; left: 21%;"
+                 data-name="Буенос-Айрес"
+                 data-address="Plaza de Mayo, Buenos Aires, Argentina"
+                 data-region="south-america"></div>
+            <div class="location-point" style="top: 57%; left: 20%;"
+                 data-name="Ліма"
+                 data-address="Plaza Mayor, Lima, Perú"
+                 data-region="south-america"></div>
+
+            <!-- Європа -->
+            <div class="location-point" style="top: 28%; left: 44%;"
+                 data-name="Лондон"
+                 data-address="10 Downing Street, London, UK"
+                 data-region="europe"></div>
+            <div class="location-point" style="top: 30%; left: 47%;"
+                 data-name="Берлін"
+                 data-address="Unter den Linden, Berlin, Deutschland"
+                 data-region="europe"></div>
+            <div class="location-point" style="top: 31%; left: 46%;"
+                 data-name="Париж"
+                 data-address="Place de la Concorde, Paris, France"
+                 data-region="europe"></div>
+            <div class="location-point" style="top: 34%; left: 50%;"
+                 data-name="Київ"
+                 data-address="вул. Хрещатик, 1, Київ, Україна"
+                 data-region="europe"></div>
+
+            <!-- Африка -->
+            <div class="location-point" style="top: 46%; left: 52%;"
+                 data-name="Каїр"
+                 data-address="Tahrir Square, Cairo, Egypt"
+                 data-region="africa"></div>
+            <div class="location-point" style="top: 57%; left: 50%;"
+                 data-name="Найробі"
+                 data-address="Kenyatta Avenue, Nairobi, Kenya"
+                 data-region="africa"></div>
+            <div class="location-point" style="top: 72%; left: 48%;"
+                 data-name="Кейптаун"
+                 data-address="Waterfront, Cape Town, South Africa"
+                 data-region="africa"></div>
+
+            <!-- Азія -->
+            <div class="location-point" style="top: 34%; left: 55%;"
+                 data-name="Москва"
+                 data-address="Красная площадь, Москва, Россия"
+                 data-region="asia"></div>
+            <div class="location-point" style="top: 44%; left: 62%;"
+                 data-name="Делі"
+                 data-address="Rajpath, New Delhi, India"
+                 data-region="asia"></div>
+            <div class="location-point" style="top: 40%; left: 67%;"
+                 data-name="Пекін"
+                 data-address="Tiananmen Square, Beijing, China"
+                 data-region="asia"></div>
+            <div class="location-point" style="top: 36%; left: 73%;"
+                 data-name="Токіо"
+                 data-address="Chiyoda, Tokyo, Japan"
+                 data-region="asia"></div>
+            <div class="location-point" style="top: 51%; left: 69%;"
+                 data-name="Бангкок"
+                 data-address="Ratchadamnoen Avenue, Bangkok, Thailand"
+                 data-region="asia"></div>
+
+            <!-- Океанія -->
+            <div class="location-point" style="top: 72%; left: 84%;"
+                 data-name="Сідней"
+                 data-address="Sydney Opera House, Sydney, Australia"
+                 data-region="oceania"></div>
+            <div class="location-point" style="top: 81%; left: 89%;"
+                 data-name="Веллінгтон"
+                 data-address="The Beehive, Wellington, New Zealand"
+                 data-region="oceania"></div>
+        </div>
+    </div>
+
+    <div class="tooltip"></div>
+
+    <script>
+        const mapContainer = document.getElementById('mapContainer');
+        const backButton = document.querySelector('.back-button');
+        const tooltip = document.querySelector('.tooltip');
+        const regionMarkers = document.querySelectorAll('.region-marker');
+        const locationPoints = document.querySelectorAll('.location-point');
+        const title = document.querySelector('.title');
+        const zoomHint = document.querySelector('.zoom-hint');
+
+        let currentZoom = 1;
+        let isZoomed = false;
+        let currentRegion = null;
+        let lastZoomParams = null; // Зберігаємо параметри останнього зуму
+
+        // Функція зуму до регіону
+        function zoomToRegion(marker) {
+            const scale = parseFloat(marker.dataset.scale);
+            const x = parseFloat(marker.dataset.x);
+            const y = parseFloat(marker.dataset.y);
+
+            // Зберігаємо параметри зуму для зворотної анімації
+            lastZoomParams = { scale, x, y };
+
+            // Правильний розрахунок трансформації
+            // Спочатку масштабуємо, потім зміщуємо так, щоб точка (x,y) опинилась в центрі екрану
+            const translateX = 50 - x;
+            const translateY = 50 - y;
+
+            mapContainer.style.transformOrigin = `${x}% ${y}%`;
+            mapContainer.style.transform = `translate(${translateX}%, ${translateY}%) scale(${scale})`;
+
+            currentZoom = scale;
+            isZoomed = true;
+            currentRegion = marker.dataset.region;
+
+            // Сховати регіональні маркери
+            regionMarkers.forEach(m => {
+                m.style.opacity = '0';
+                m.style.pointerEvents = 'none';
+            });
+
+            // Показати тільки точки поточного регіону
+            locationPoints.forEach(point => {
+                if (point.dataset.region === currentRegion) {
+                    point.style.opacity = '1';
+                    point.style.pointerEvents = 'all';
+                } else {
+                    point.style.opacity = '0';
+                    point.style.pointerEvents = 'none';
+                }
+            });
+
+            backButton.classList.add('show');
+            title.classList.add('hide');
+            zoomHint.classList.add('hide');
+        }
+
+        // Функція повернення до початкового вигляду
+        function resetZoom() {
+            // Якщо є збережені параметри зуму, використовуємо їх для зворотної анімації
+            if (lastZoomParams) {
+                const { x, y } = lastZoomParams;
+                mapContainer.style.transformOrigin = `${x}% ${y}%`;
+            } else {
+                mapContainer.style.transformOrigin = 'center center';
+            }
+
+            // Зворотна анімація - спочатку масштаб до 1, потім переміщення до 0
+            mapContainer.style.transform = 'translate(0, 0) scale(1)';
+
+            currentZoom = 1;
+            isZoomed = false;
+            currentRegion = null;
+
+            // Після завершення анімації повертаємо transform-origin в центр
+            setTimeout(() => {
+                mapContainer.style.transformOrigin = 'center center';
+                lastZoomParams = null;
+            }, 800); // 800ms - тривалість transition
+
+            // Показати регіональні маркери
+            regionMarkers.forEach(m => {
+                m.style.opacity = '1';
+                m.style.pointerEvents = 'all';
+            });
+
+            // Сховати всі точки на світовому вигляді
+            locationPoints.forEach(point => {
+                point.style.opacity = '0';
+                point.style.pointerEvents = 'none';
+            });
+
+            backButton.classList.remove('show');
+            title.classList.remove('hide');
+            zoomHint.classList.remove('hide');
+            tooltip.classList.remove('show');
+        }
+
+        // Обробка кліків на регіональні маркери
+        regionMarkers.forEach(marker => {
+            marker.addEventListener('click', () => {
+                zoomToRegion(marker);
+            });
+        });
+
+        // Обробка кнопки "Назад"
+        backButton.addEventListener('click', resetZoom);
+
+        // Обробка точок локацій
+        locationPoints.forEach(point => {
+            point.addEventListener('mouseenter', (e) => {
+                const name = point.dataset.name;
+                const address = point.dataset.address;
+
+                tooltip.innerHTML = `<strong>${name}</strong>${address}`;
+                tooltip.classList.add('show');
+
+                updateTooltipPosition(e);
+            });
+
+            point.addEventListener('mousemove', (e) => {
+                updateTooltipPosition(e);
+            });
+
+            point.addEventListener('mouseleave', () => {
+                tooltip.classList.remove('show');
+            });
+        });
+
+        // Функція оновлення позиції tooltip
+        function updateTooltipPosition(e) {
+            const x = e.clientX;
+            const y = e.clientY;
+
+            tooltip.style.left = x + 'px';
+            tooltip.style.top = (y - 60) + 'px';
+            tooltip.style.transform = 'translateX(-50%)';
+        }
+
+        // Початковий стан - сховати всі точки
+        locationPoints.forEach(point => {
+            point.style.opacity = '0';
+            point.style.pointerEvents = 'none';
+        });
+
+        // Підтримка touch-пристроїв
+        regionMarkers.forEach(marker => {
+            marker.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                zoomToRegion(marker);
+            });
+        });
+
+        locationPoints.forEach(point => {
+            point.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+
+                const name = point.dataset.name;
+                const address = point.dataset.address;
+
+                tooltip.innerHTML = `<strong>${name}</strong>${address}`;
+                tooltip.classList.toggle('show');
+
+                const rect = point.getBoundingClientRect();
+                tooltip.style.left = (rect.left + rect.width / 2) + 'px';
+                tooltip.style.top = (rect.top - 60) + 'px';
+                tooltip.style.transform = 'translateX(-50%)';
+            });
+        });
+
+        // Закриття tooltip при кліку поза точками
+        document.addEventListener('click', (e) => {
+            if (!e.target.classList.contains('location-point')) {
+                tooltip.classList.remove('show');
+            }
+        });
+
+        // Клавіатурна навігація - ESC для повернення
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && isZoomed) {
+                resetZoom();
+            }
+        });
+    </script>
+</body>
+</html>
